@@ -1,0 +1,422 @@
+\documentclass[12pt]{article}
+
+% ================== PAQUETES ==================
+\usepackage[spanish,es-nodecimaldot]{babel}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{geometry}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{array}
+\usepackage{caption}
+\usepackage{listings}
+\usepackage{setspace}
+\geometry{a4paper, margin=2.5cm}
+\onehalfspacing
+\hypersetup{colorlinks=true,linkcolor=black,urlcolor=blue,citecolor=black}
+
+% ================== DATOS ==================
+\newcommand{\curso}{Visión Artificial}
+\newcommand{\tituloreporte}{Vehículo autónomo a escala mediante visión artificial: seguimiento de carril y respuesta a semáforos}
+\newcommand{\numeropractica}{Proyecto final}
+\newcommand{\nombreintegrantes}{Eliphelet Natanael Olvera Rodríguez, Rodrigo Mayorga Castelán, Joshua Hernández Ruiz}
+\newcommand{\instructor}{Esaú Escobar Juárez}
+\newcommand{\fechaentrega}{Junio de 2026}
+
+% ================== ESTILO DE CÓDIGO ==================
+\definecolor{codegray}{gray}{0.95}
+\definecolor{kwblue}{RGB}{0,0,160}
+\definecolor{comgray}{RGB}{95,95,95}
+\definecolor{strred}{RGB}{150,25,25}
+\lstdefinestyle{pythonstyle}{
+  language=Python,
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  backgroundcolor=\color{codegray},
+  captionpos=b,
+  keywordstyle=\color{kwblue}\bfseries,
+  stringstyle=\color{strred},
+  commentstyle=\color{comgray}\itshape,
+  showstringspaces=false,
+  tabsize=4,
+  columns=fullflexible
+}
+\lstset{style=pythonstyle}
+
+\begin{document}
+
+% ================== PORTADA ==================
+\begin{titlepage}
+\begin{center}
+\vspace*{1cm}
+\begin{minipage}{0.45\textwidth}
+\begin{flushleft}
+\IfFileExists{escudo_ipn.png}{\includegraphics[width=3cm]{escudo_ipn.png}}{\rule{3cm}{3cm}}
+\end{flushleft}
+\end{minipage}
+\begin{minipage}{0.45\textwidth}
+\begin{flushright}
+\IfFileExists{escudo_escuela.png}{\includegraphics[width=3cm]{escudo_escuela.png}}{\rule{3cm}{3cm}}
+\end{flushright}
+\end{minipage}
+
+\vspace{1.5cm}
+{\Large \textbf{Instituto Politécnico Nacional}}\\[0.2cm]
+{\large \textbf{Unidad Profesional Interdisciplinaria de Ingeniería Campus Tlaxcala}}\\[1.8cm]
+{\Large \textbf{\curso}}\\[0.7cm]
+{\Large \textbf{\numeropractica}}\\[0.5cm]
+{\Large \textbf{\tituloreporte}}\\[1.8cm]
+
+\textbf{Integrantes:}\\
+\nombreintegrantes\\[1.1cm]
+\textbf{Instructor:}\\
+\instructor\\[1.1cm]
+\textbf{Fecha de entrega:}\\
+\fechaentrega
+\vfill
+\end{center}
+\end{titlepage}
+
+% ================== RESUMEN ==================
+\section*{Resumen}
+\addcontentsline{toc}{section}{Resumen}
+En este proyecto se desarrolló un vehículo autónomo a escala capaz de recorrer una pista impresa y obedecer un semáforo físico utilizando únicamente información visual. La propuesta surgió con la intención de demostrar, en un sistema físico, cómo varias técnicas revisadas durante el curso pueden integrarse para transformar una imagen en una decisión de movimiento.
+
+La cámara USB montada en el carrito transmite video mediante una Raspberry Pi 3. La computadora portátil recibe el flujo, procesa cada cuadro con OpenCV y determina si el vehículo debe avanzar, girar, reducir velocidad o detenerse. El control final se envía por WiFi a un ESP8266 conectado a un puente H L298N y a los motores del carrito. El sistema emplea regiones de interés, máscaras binarias, segmentación en HSV, operaciones morfológicas, componentes conexas, ajuste de trayectoria y suavizado temporal. También se entrenó un detector YOLO para explorar la localización del semáforo; sin embargo, en la versión final se optó por una detección directa del foco encendido mediante brillo y color, ya que fue más estable bajo las condiciones reales de la pista.
+
+\tableofcontents
+\newpage
+
+% ================== INTRODUCCIÓN ==================
+\section{Introducción y motivación}
+Los vehículos autónomos son un ejemplo muy claro de la relación entre visión artificial, toma de decisiones y control. Aunque un automóvil real requiere sensores más complejos, un carrito pequeño permite reproducir varios de los problemas básicos: reconocer por dónde puede circular, identificar una señal importante y transformar esa información en acciones físicas.
+
+La motivación principal fue evitar un seguidor de línea tradicional basado en sensores infrarrojos. En lugar de colocar sensores debajo del chasis, se buscó que el carrito ``viera'' la pista con una cámara, de forma semejante a como lo haría un vehículo que usa visión frontal. Esto permitió aprovechar los contenidos del curso, especialmente la segmentación de color, las máscaras binarias, las operaciones morfológicas, la detección de regiones y el análisis de trayectorias.
+
+Además de funcionar como un ejercicio técnico, el proyecto se diseñó pensando en una demostración para feria de ciencias. Por ello, se añadió una interfaz donde se muestra la imagen original, la región detectada de la carretera, los puntos usados para calcular la trayectoria, el estado del semáforo y el comando que se enviaría a los motores. De esta manera no solo se observa que el carrito se mueve, sino que también se puede explicar por qué tomó cada decisión.
+
+\section{Objetivos}
+\subsection{Objetivo general}
+Diseñar e implementar un vehículo autónomo a escala que siga una pista, detecte un semáforo físico y controle sus motores mediante decisiones obtenidas a partir de visión artificial.
+
+\subsection{Objetivos específicos}
+\begin{itemize}
+    \item Capturar y transmitir video desde una cámara montada sobre el carrito.
+    \item Detectar las líneas guía y la zona de carretera de una pista impresa.
+    \item Estimar la dirección de avance a partir de la geometría visible del carril.
+    \item Reconocer el color activo de un semáforo físico: rojo, amarillo o verde.
+    \item Dar prioridad al semáforo sobre el seguimiento de carril.
+    \item Enviar comandos inalámbricos a un ESP8266 para controlar los motores mediante un L298N.
+    \item Implementar comportamientos de recuperación cuando el vehículo se sale o pierde la pista.
+\end{itemize}
+
+% ================== DESCRIPCIÓN ==================
+\section{Descripción general del sistema}
+La solución se dividió en tres partes para separar adquisición, procesamiento y movimiento:
+
+\begin{enumerate}[label=\textbf{\arabic*.}]
+    \item \textbf{Raspberry Pi 3 y cámara USB.} La Raspberry se encarga de capturar el video de la webcam y publicarlo como un flujo MJPEG en la red local.
+    \item \textbf{MacBook Air M3.} Recibe el flujo de video y ejecuta el procesamiento de imágenes. Aquí se localiza el carril, se analiza el semáforo, se calcula una decisión y se muestra la interfaz gráfica.
+    \item \textbf{ESP8266, L298N y motores.} El ESP8266 recibe comandos HTTP por WiFi y controla el sentido y velocidad de los motores amarillos a través del puente H L298N.
+\end{enumerate}
+
+El flujo de información puede resumirse como:
+
+\begin{center}
+\fbox{Cámara USB $\rightarrow$ Raspberry Pi $\rightarrow$ WiFi $\rightarrow$ MacBook $\rightarrow$ WiFi $\rightarrow$ ESP8266 $\rightarrow$ L298N $\rightarrow$ motores}
+\end{center}
+
+La pista utilizada tiene carretera oscura, líneas blancas, zonas verdes y un semáforo físico. Estas características permitieron crear reglas visuales específicas y observar de manera clara el resultado de la segmentación.
+
+\section{Materiales y herramientas}
+\begin{table}[H]
+\centering
+\caption{Principales elementos utilizados en el proyecto.}
+\begin{tabular}{p{4cm}p{9cm}}
+\toprule
+\textbf{Elemento} & \textbf{Uso en el sistema} \\
+\midrule
+Carrito con motores DC amarillos & Plataforma física de movimiento. \\
+Puente H L298N & Inversión de giro y control PWM de los dos motores. \\
+ESP8266 & Recepción de órdenes por WiFi y control de los pines del L298N. \\
+Raspberry Pi 3 & Transmisión de video de la cámara a la computadora. \\
+Webcam USB & Sensor visual único del vehículo. \\
+MacBook Air M3 & Procesamiento de visión, interfaz y toma de decisiones. \\
+OpenCV y NumPy & Segmentación, máscaras, morfología, dibujo y análisis de imágenes. \\
+Ultralytics YOLO y Roboflow & Entrenamiento experimental para localizar el semáforo. \\
+Flask / HTTP & Comunicación de video y control inalámbrico en red local. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ================== FUNDAMENTOS ==================
+\section{Fundamentos de visión artificial empleados}
+\subsection{Región de interés}
+Procesar toda la imagen no siempre es necesario. Para detectar el carril se trabaja principalmente con la parte inferior del cuadro, pues es la región donde aparece la pista que el carrito recorrerá a continuación. Esta región se conoce como ROI (\textit{Region of Interest}).
+
+Reducir el análisis a la ROI tiene dos ventajas: disminuye el costo de procesamiento y evita que objetos del fondo, paredes o muebles influyan en la detección.
+
+\subsection{Conversión a HSV y segmentación por color}
+Las imágenes de la cámara llegan en formato BGR. Para separar mejor colores e intensidad se utiliza el espacio HSV, donde:
+\begin{itemize}
+    \item $H$ representa el matiz o tono de color;
+    \item $S$ representa la saturación;
+    \item $V$ representa el brillo.
+\end{itemize}
+
+La conversión permitió reconocer el pasto verde de la pista y diferenciarlo de la carretera gris. Para un píxel $p$, una regla de segmentación puede escribirse como una función binaria:
+
+\[
+M(p)=
+\begin{cases}
+1, & \text{si } p \text{ cumple los rangos de color elegidos},\\
+0, & \text{en otro caso.}
+\end{cases}
+\]
+
+La salida $M$ es una máscara binaria: blanco para los píxeles seleccionados y negro para los descartados. En el proyecto se usaron máscaras tanto para aislar la carretera como para detectar regiones verdes y luces del semáforo.
+
+\subsection{Máscaras binarias y operaciones morfológicas}
+Una máscara binaria puede contener ruido: puntos aislados, huecos o reflejos. Para corregirlo se utilizaron operaciones morfológicas. La apertura elimina pequeñas regiones aisladas y el cierre ayuda a unir partes cercanas de una misma región.
+
+También se utilizó el \textit{Top-Hat} morfológico sobre el canal de brillo. Esta operación resalta objetos pequeños y claros respecto a su entorno. En la pista fue útil para destacar las líneas blancas, mientras que los reflejos grandes de la lona tendían a ser atenuados.
+
+La Figura~\ref{fig:mask} muestra una máscara usada durante las pruebas. Las zonas blancas corresponden a elementos seleccionados por el algoritmo, principalmente líneas guía y partes útiles de la carretera.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{figuras/fig_mascara_lineas.png}
+\caption{Ejemplo de máscara binaria generada durante el procesamiento de la pista.}
+\label{fig:mask}
+\end{figure}
+
+\subsection{Componentes conexas}
+Después de obtener una máscara, no todas las regiones blancas pertenecen al carril. Por ello se usaron componentes conexas para identificar grupos de píxeles unidos. El algoritmo conserva preferentemente la región conectada con la parte inferior-central de la imagen, ya que esa zona representa el lugar donde se encuentra el carrito.
+
+Esta decisión fue importante porque en la pista existen flechas, líneas de alto, bordes y otras marcas que podrían confundirse con el carril si solo se analizara el color blanco.
+
+\subsection{Trayectoria, error lateral y suavizado}
+A partir de varios puntos centrales obtenidos sobre las líneas guía se estima una trayectoria. La posición horizontal de referencia se compara con el centro de la imagen:
+
+\[
+e = x_{\text{trayectoria}} - x_{\text{imagen}}.
+\]
+
+Si $e<0$, la trayectoria se encuentra a la izquierda; si $e>0$, está a la derecha. El valor no se usa de forma directa porque puede variar por ruido. En su lugar se aplica un promedio móvil exponencial:
+
+\[
+\hat{e}_t = (1-\alpha)\hat{e}_{t-1} + \alpha e_t.
+\]
+
+Con una zona muerta alrededor de cero se evita que el carrito intente corregir cada pequeño cambio. De esta manera las decisiones se clasifican como: giro fuerte a la izquierda, giro suave a la izquierda, recto, giro suave a la derecha o giro fuerte a la derecha.
+
+% ================== DESARROLLO ==================
+\section{Desarrollo del proyecto}
+\subsection{Detección de carretera y líneas guía}
+Durante las primeras pruebas se intentó seguir la carretera únicamente por su color oscuro. Sin embargo, la lona satinada producía reflejos y la carretera podía verse más clara en algunos cuadros. También se observó que otros pisos cercanos tenían baja saturación, por lo que el color gris no era suficiente para identificar la pista de forma confiable.
+
+Por esta razón se combinó la detección de carretera con dos ideas adicionales:
+\begin{enumerate}
+    \item verificar la presencia de zonas verdes alrededor, ya que la pista se encuentra rodeada por pasto impreso;
+    \item localizar las líneas blancas mediante Top-Hat y una máscara de baja saturación.
+\end{enumerate}
+
+La Figura~\ref{fig:segmentacion} muestra una salida intermedia de segmentación. La imagen permite observar cómo se separaron zonas verdes, carretera y líneas antes de calcular la trayectoria.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\linewidth]{figuras/fig_segmentacion_color.png}
+\caption{Resultado intermedio de segmentación por color y brillo.}
+\label{fig:segmentacion}
+\end{figure}
+
+Después, los puntos válidos se usan para seguir la curvatura de la pista. En la Figura~\ref{fig:carril} se observa el resultado final: las líneas horizontales indican ventanas de análisis, los puntos verdes corresponden a puntos detectados, la trayectoria amarilla representa la curva estimada y la línea roja es el centro de referencia del vehículo.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{figuras/fig_carril_anotada.png}
+\caption{Detección en vivo del carril. El algoritmo identifica las líneas guía y estima una trayectoria para decidir la dirección del giro.}
+\label{fig:carril}
+\end{figure}
+
+\subsection{Detección del semáforo}
+El semáforo se abordó en dos etapas. Primero se entrenó un modelo YOLO con imágenes anotadas manualmente en Roboflow. El propósito era localizar el semáforo como objeto sin depender de una única plantilla. El modelo logró detectar el semáforo en varias posiciones, pero presentó falsos positivos y variaciones de confianza cuando aparecían reflejos o colores parecidos.
+
+Al observar el video de la webcam se notó una característica útil: los LED encendidos se saturaban y producían una zona muy brillante, rodeada por un halo de color. En vez de depender únicamente de YOLO, la versión final analiza directamente la intensidad y el color de esa luz. El procedimiento final fue:
+
+\begin{enumerate}
+    \item convertir el cuadro a HSV;
+    \item buscar núcleos con brillo alto en el canal $V$;
+    \item revisar el halo alrededor del núcleo;
+    \item clasificar el matiz predominante como rojo, amarillo o verde;
+    \item exigir varios cuadros consistentes antes de cambiar el estado.
+\end{enumerate}
+
+La decisión temporal evita que una detección aislada frene o acelere el carrito sin razón. Así, un semáforo rojo debe mantenerse visible durante varios cuadros para activar la orden de detenerse.
+
+\subsection{Integración con Raspberry Pi y ESP8266}
+La Raspberry Pi no ejecuta la visión pesada. Su tarea es leer la webcam USB y transmitir el video por WiFi. La Mac recibe el flujo y realiza el procesamiento completo. Esto permitió mantener una mejor velocidad de respuesta y, al mismo tiempo, mostrar en pantalla cada etapa del análisis.
+
+El ESP8266 opera como servidor HTTP. Recibe comandos como \texttt{forward}, \texttt{backward}, \texttt{left}, \texttt{right}, \texttt{left\_soft}, \texttt{right\_soft} y \texttt{stop}. Los comandos se traducen a señales digitales y PWM para el L298N.
+
+La Tabla~\ref{tab:pines} resume las conexiones usadas en el controlador de motores.
+
+\begin{table}[H]
+\centering
+\caption{Conexión entre ESP8266 y puente H L298N.}
+\label{tab:pines}
+\begin{tabular}{ccc}
+\toprule
+\textbf{Señal L298N} & \textbf{GPIO ESP8266} & \textbf{Etiqueta NodeMCU} \\
+\midrule
+ENA & GPIO14 & D5 \\
+IN1 & GPIO5 & D1 \\
+IN2 & GPIO4 & D2 \\
+IN3 & GPIO12 & D6 \\
+IN4 & GPIO13 & D7 \\
+ENB & GPIO15 & D8 \\
+GND & GND & GND \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Fusión de decisiones}
+El programa principal combina el resultado del carril con el semáforo. La prioridad es la siguiente:
+
+\begin{table}[H]
+\centering
+\caption{Reglas principales de decisión.}
+\begin{tabular}{p{4cm}p{8cm}}
+\toprule
+\textbf{Condición} & \textbf{Acción} \\
+\midrule
+Semáforo rojo & Detener por completo el vehículo. \\
+Semáforo amarillo & Seguir el carril a velocidad reducida. \\
+Semáforo verde & Avanzar siguiendo la dirección calculada. \\
+Sin semáforo visible & Continuar con la decisión del carril. \\
+Carril no detectado & Activar comportamiento de seguridad y búsqueda. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+En la Figura~\ref{fig:panel} se observa la interfaz completa. Además de la imagen de la cámara, se muestran el color del semáforo, la decisión del carril, la confianza, el comando para el motor, la velocidad y la dirección del giro.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{figuras/fig_panel_integrado.png}
+\caption{Panel integrado de funcionamiento. Se observa semáforo verde, decisión de carril, trayectoria y comando de motor.}
+\label{fig:panel}
+\end{figure}
+
+% ================== DIFICULTADES ==================
+\section{Dificultades encontradas y soluciones aplicadas}
+El proyecto no funcionó de manera perfecta desde el primer intento. Gran parte del trabajo consistió en ajustar el sistema después de observar su comportamiento real sobre la pista.
+
+\subsection{Desfase entre la imagen de la webcam y la posición física}
+La cámara USB tiene un ángulo amplio y observa la curva antes de que el carrito llegue físicamente a ella. Como consecuencia, el algoritmo detectaba la vuelta con anticipación y ordenaba girar demasiado pronto. En el video final puede observarse que, en algunos casos, el carrito entra unos centímetros al área verde antes de reincorporarse a la carretera.
+
+No se eliminó por completo este efecto porque dependía de la posición física de la cámara y de la perspectiva. La solución aplicada fue hacer que el algoritmo buscara una trayectoria más hacia adelante y utilizar correcciones suaves antes de ordenar un giro fuerte. Como posible mejora futura se considera una homografía o vista cenital para reducir este desfase geométrico.
+
+\subsection{Peso del carrito y respuesta irregular de las llantas}
+El peso de la Raspberry, la webcam, la batería, los cables y los componentes electrónicos hizo que las llantas no siempre giraran con libertad. Esto provocaba jalones bruscos y, en ocasiones, el carrito no respondía a velocidades bajas.
+
+Primero se redujo la velocidad para evitar que se saliera con facilidad de la pista. Sin embargo, una velocidad demasiado baja aumentó el problema de atasco. Para compensarlo se implementó un mecanismo anti-atasco: si el carro tardaba demasiado en responder, el PWM aumentaba gradualmente de diez en diez hasta recuperar movimiento. Esta solución no reemplaza una mejora mecánica, pero permitió que el prototipo mantuviera un comportamiento más constante.
+
+\subsection{Pérdida de pista}
+Cuando el carrito se salía de la carretera, la detección podía quedar vacía y el vehículo permanecía sin saber hacia dónde continuar. Se añadió un caso de recuperación: si no se detecta la pista durante varios cuadros, el carrito retrocede para intentar volver a encontrarla.
+
+El uso de varios cuadros en lugar de un solo cuadro evita que una pérdida breve por ruido active la reversa innecesariamente. Esta memoria temporal se implementó con un contador de pérdida y una pequeña histéresis.
+
+\subsection{Carrito paralelo a la pista}
+En algunas vueltas el carrito quedaba paralelo a la carretera. En esa posición, la imagen podía no dar suficientes pistas para decidir si debía girar a la izquierda o a la derecha. Para evitar que se quedara detenido, se agregó una regla por defecto: cuando se detecta ese caso, el carrito intenta girar a la derecha. Una vez que vuelve a entrar a una región reconocible de la pista, el algoritmo normal retoma el control.
+
+\subsection{Reflejos de la lona y falsas detecciones}
+La lona de la pista produce reflejos, especialmente con luz interior. Estos reflejos podían parecer líneas blancas o zonas muy brillantes. La combinación de Top-Hat, umbrales de saturación, restricciones a la región de carretera y componentes conexas redujo el problema.
+
+En el semáforo ocurrió algo parecido. El detector YOLO fue útil como experimento, pero la detección final por brillo saturado y halo de color resultó más confiable en el escenario real. Esta decisión muestra que el mejor método no siempre es el más complejo; en un entorno controlado, una regla visual bien justificada puede ser más estable.
+
+% ================== RESULTADOS ==================
+\section{Resultados y evidencias}
+Se logró integrar el sistema completo de visión y movimiento. El carrito recibió video desde la Raspberry Pi, detectó carril y semáforo en la MacBook, generó una decisión y transmitió comandos al ESP8266 por WiFi.
+
+Los resultados más importantes fueron los siguientes:
+\begin{itemize}
+    \item La cámara transmitió video en tiempo real desde el carrito hacia la computadora.
+    \item El algoritmo identificó las líneas blancas y estimó la dirección de la curva.
+    \item El semáforo respondió a los estados rojo, amarillo y verde mediante análisis de color e intensidad.
+    \item El sistema mostraba en pantalla la razón de cada movimiento, útil para explicar el proyecto.
+    \item Se implementaron respuestas ante pérdida de pista, atasco y reincorporación.
+\end{itemize}
+
+La Figura~\ref{fig:blanco} muestra otra evidencia de la separación de elementos claros sobre la pista. En esta etapa se visualizan las marcas de carril antes de obtener la trayectoria final.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{figuras/fig_mascara_blanco.png}
+\caption{Separación de marcas blancas y bordes de la carretera usada como apoyo para el seguimiento de carril.}
+\label{fig:blanco}
+\end{figure}
+
+\section{Estructura del programa entregado}
+El código fuente se organiza en módulos para que cada parte pueda revisarse o modificarse de forma independiente.
+
+\begin{table}[H]
+\centering
+\caption{Archivos principales incluidos en la entrega.}
+\begin{tabular}{p{4.5cm}p{8.5cm}}
+\toprule
+\textbf{Archivo} & \textbf{Responsabilidad} \\
+\midrule
+\texttt{main.py} & Integra carril, semáforo, interfaz y decisión final. \\
+\texttt{Controller.py} & Comunicación manual/HTTP con el ESP8266. \\
+\texttt{deteccion\_lineas.py} & Detección principal del carril mediante líneas blancas y morfología. \\
+\texttt{deteccion\_carretera.py} & Alternativa de detección basada en color de la carretera. \\
+\texttt{carreteraEnVivo.py} & Lectura de cámara, video y flujo MJPEG. \\
+\texttt{semaforoRaspberry.py} & Detección del foco activo del semáforo y estabilidad temporal. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Como ejemplo, el programa principal toma la decisión de movimiento a partir del estado del semáforo y del carril:
+
+\begin{lstlisting}[caption={Fragmento simplificado de la fusión de decisiones.}]
+if estado_semaforo == "rojo":
+    velocidad = 0.0
+    giro = 0.0
+elif carril_no_detectado:
+    velocidad = 0.0
+    giro = 0.0
+elif estado_semaforo == "amarillo":
+    velocidad = 0.40
+    giro = giro_carril
+else:
+    velocidad = 0.85
+    giro = giro_carril
+\end{lstlisting}
+
+El código fuente completo se entrega en una carpeta comprimida junto con los archivos auxiliares necesarios para ejecutar el programa.
+
+% ================== CONCLUSIONES ==================
+\section{Conclusiones}
+El proyecto permitió comprobar que varias técnicas de visión artificial pueden integrarse en un sistema físico funcional. No se trató únicamente de detectar una línea o un color de forma aislada: fue necesario combinar segmentación, máscaras, morfología, regiones de interés, conectividad, análisis de trayectoria, comunicación en red y control de motores.
+
+El uso de una cámara como único sensor hizo que el problema fuera más interesante. La pista contiene reflejos, curvas, marcas blancas, zonas verdes y un semáforo físico; por ello fue necesario ajustar los algoritmos usando observaciones reales y no solo imágenes ideales. Las dificultades mecánicas también influyeron directamente en el software, por ejemplo en el mecanismo anti-atasco y en las estrategias para recuperar la pista.
+
+Como trabajo futuro se propone mejorar el montaje de la cámara, disminuir el peso del carrito, incorporar una transformación de perspectiva, usar encoders para confirmar movimiento físico y ampliar la lógica para estacionamiento autónomo. Aun con estas posibles mejoras, el objetivo central se cumplió: se construyó un vehículo a escala que percibe la pista, reconoce señales de tránsito y toma decisiones visuales para mover sus motores.
+
+% ================== REFERENCIAS ==================
+\begin{thebibliography}{9}
+\bibitem{gonzalez} Gonzalez, R. C. y Woods, R. E. \textit{Digital Image Processing}. Pearson, 4a ed., 2018.
+\bibitem{szeliski} Szeliski, R. \textit{Computer Vision: Algorithms and Applications}. Springer, 2a ed., 2022.
+\bibitem{opencv} OpenCV. \textit{OpenCV Documentation}. \url{https://docs.opencv.org/4.x/}.
+\bibitem{ultralytics} Ultralytics. \textit{YOLO Documentation}. \url{https://docs.ultralytics.com/}.
+\bibitem{curso} Escobar Juárez, E. \textit{Material de la asignatura Visión Artificial}, 2026.
+\end{thebibliography}
+
+\end{document}

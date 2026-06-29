@@ -1,0 +1,22 @@
+import cv2
+
+url = "http://192.168.1.194:5000/video_feed"
+cap = cv2.VideoCapture(url)
+
+if not cap.isOpened():
+    raise RuntimeError("No se pudo abrir el stream de la Raspberry")
+
+while True:
+    ok, frame = cap.read()
+
+    if not ok:
+        print("No llegó frame")
+        break
+
+    cv2.imshow("Camara del carrito", frame)
+
+    if cv2.waitKey(1) & 0xFF == 27:
+        break
+
+cap.release()
+cv2.destroyAllWindows()
